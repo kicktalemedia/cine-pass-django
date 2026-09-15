@@ -1,0 +1,55 @@
+from django.db import models
+from django.contrib.auth.models import User
+
+class Movie(models.Model):
+    RATING_CHOICES = [
+        ('U', 'U'),
+        ('UA', 'UA'),
+        ('A', 'A'),
+        ('PG', 'PG'),
+        ('PG-13', 'PG-13'),
+        ('R', 'R'),
+    ]
+    
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    title = models.CharField(max_length=200)
+    poster = models.ImageField(upload_to='movies/')
+    duration = models.CharField(max_length=50, help_text="e.g. 2 Hours 10 Mins")
+    rating = models.CharField(max_length=10, choices=RATING_CHOICES, default='PG')
+    showtime_1 = models.CharField(max_length=20, blank=True)
+    showtime_2 = models.CharField(max_length=20, blank=True)
+    showtime_3 = models.CharField(max_length=20, blank=True)
+    is_showing_today = models.BooleanField(default=True)
+    slug = models.SlugField(unique=True, max_length=200)
+    ticket_price = models.DecimalField(max_digits=6, decimal_places=2, default=250.00)
+
+    def __str__(self):
+        return self.title
+
+# class Booking(models.Model):
+#     user = models.ForeignKey(User, on_delete=models.CASCADE)
+#     movie = models.ForeignKey(Movie, on_delete=models.CASCADE)
+#     showtime = models.CharField(max_length=20)
+#     seat_number = models.CharField(max_length=5)   # e.g. "B4"
+#     booked_at = models.DateTimeField(auto_now_add=True)
+
+#     class Meta:
+#         unique_together = ('movie', 'showtime', 'seat_number')   # prevents double-booking the same seat
+
+#     def __str__(self):
+#         return f"{self.user.username} - {self.movie.title} - {self.seat_number}"
+
+# models.py
+from django.db import models
+from django.contrib.auth.models import User
+
+class Booking(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE)
+    showtime = models.CharField(max_length=20)
+    seat_number = models.CharField(max_length=10) # e.g., "C4"
+    total_price = models.DecimalField(max_digits=8, decimal_places=2)
+    booked_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.movie.title} ({self.seat_number})"

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}About Us{% endblock %}
+
+{% block body %}
+   <div class="bg-black/40  p-6 flex flex-col md:flex-row justify-center items-center gap-6 min-h-screen">
+
+    <div class="bg-black/40  p-6 rounded-lg flex flex-col justify-center items-center gap-6 w-full md:w-1/2">
+        <div class="max-w-4xl mx-auto text-center">
+            <h1 class="text-4xl font-bold text-white mb-6">About CinePass</h1>
+            <p class="text-gray-300 text-lg leading-relaxed mb-4">
+                CinePass is your ultimate digital pass to the world of cinema. We provide a seamless and convenient way to explore, book, and enjoy movies from the comfort of your home. Our platform offers a wide selection of films, from the latest blockbusters to timeless classics, ensuring there's something for every movie enthusiast.
+            </p>
+            <p class="text-gray-300 text-lg leading-relaxed mb-4">
+                With CinePass, you can easily browse through our curated collection, check showtimes, and secure your tickets with just a few clicks. Our user-friendly interface and secure payment options make the movie-going experience hassle-free and enjoyable.
+            </p>
+            <p class="text-gray-300 text-lg leading-relaxed">
+                Join us on this cinematic journey and discover the magic of movies like never before. CinePass is here to bring the theater experience to your fingertips.
+            </p>
+        </div>
+         
+    </div>
+    <div class="p-6 rounded-lg flex flex-col justify-center items-center gap-6 w-full md:w-1/2">
+        <img src="/static/images/about.png" alt="About CinePass" class=" rounded-lg shadow-lg h-120 w-full ">
+    </div>
+
+
+   </div>
+{% endblock body %}

@@ -1,0 +1,128 @@
+user_exists = User.objects.filter(username=email).exists()
+        if user_exists:
+            messages.error(request,'invalid email')
+
+            user= aauthenticate(email=email ,password=password)
+
+            if user is None:
+                messages.error(request,'Invalid password')
+                return redirect('/login.html')
+            else:
+                login(user)
+                return redirect('/index.html')
+
+        return render(request, 'login.html')
+
+
+
+        seats.html 
+         before script 
+         {% extends "base.html" %}
+{% load static %}
+
+{% block title %}Book Tickets {{ movie.title }}{% endblock %}
+
+{% block body %}
+<div class="min-h-screen bg-gray-950 px-4 py-24">
+    <div class="max-w-5xl mx-auto">
+
+        <!-- Movie header -->
+        <div class="flex items-center gap-4 mb-8">
+
+      {% if movie.poster %}
+        <img src="{{ movie.poster.url }}" alt="{{ movie.title }}" class="w-16 h-24 object-cover rounded-lg">
+{% else %}
+    <img src="{% static 'images/placeholder.png' %}" alt="No poster available" class="w-16 h-24 object-cover rounded-lg bg-gray-800">
+{% endif %}
+
+
+{% comment %} 
+            <img src="{{ movie.poster.url }}" alt="{{ movie.title }}" class="w-16 h-24 object-cover rounded-lg">
+            <div>
+                <h1 class="text-2xl font-bold text-white">{{ movie.title }}</h1>
+                <p class="text-gray-400 text-sm">Select your seats</p>
+            </div> {% endcomment %}
+        </div>
+
+        {% if messages %}
+            {% for message in messages %}
+                <p class="text-red-500 text-sm mb-4">{{ message }}</p>
+            {% endfor %}
+        {% endif %}
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+            <!-- Seat map -->
+            <div class="lg:col-span-2 bg-gray-900 border border-gray-800 rounded-2xl p-6">
+
+                <!-- Showtime selector -->
+                <div class="flex gap-3 mb-8">
+                    {% for time in showtimes %}
+                        <a href="?showtime={{ time }}"
+                           class="px-4 py-2 rounded-lg border-2 text-sm font-medium transition {% if time == selected_showtime %}bg-red-600 border-red-600 text-white{% else %}border-gray-700 text-gray-300 hover:border-red-600{% endif %}">
+                            {{ time }}
+                        </a>
+                    {% endfor %}
+                </div>
+
+                <!-- Screen indicator -->
+                <div class="text-center mb-10">
+                    <div class="h-1.5 bg-gray-700 rounded-full mx-auto w-3/4 mb-2 shadow-[0_0_20px_rgba(255,255,255,0.15)]"></div>
+                    <p class="text-gray-500 text-xs tracking-widest">SCREEN</p>
+                </div>
+
+                <form method="POST" id="booking-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="showtime" value="{{ selected_showtime }}">
+
+                    <!-- 👇 this is the section you just asked about -->
+                    <div class="space-y-3 mb-8">
+                        {% for row in seat_grid %}
+                        <div class="flex items-center justify-center gap-2">
+                            <span class="text-gray-500 text-xs w-4">{{ row.row }}</span>
+                            {% for seat in row.seats %}
+                                {% if seat.booked %}
+                                    <span class="w-7 h-7 rounded bg-gray-700 flex items-center justify-center text-[10px] text-gray-500 cursor-not-allowed">{{ seat.id }}</span>
+                                {% else %}
+                                    <label class="seat-label">
+                                        <input type="checkbox" name="seats" value="{{ seat.id }}" class="seat-checkbox hidden">
+                                        <span class="w-7 h-7 rounded border-2 border-gray-600 flex items-center justify-center text-[10px] text-gray-400 cursor-pointer hover:border-red-500 transition seat-box">{{ seat.id }}</span>
+                                    </label>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </form>
+
+                <!-- Legend -->
+                <div class="flex items-center justify-center gap-6 mt-8 text-xs text-gray-400">
+                    <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border-2 border-gray-600"></span> Available</div>
+                    <div class="flex items-center gap-2"><span class="w-4 h-4 rounded bg-red-600"></span> Selected</div>
+                    <div class="flex items-center gap-2"><span class="w-4 h-4 rounded bg-gray-700"></span> Booked</div>
+                </div>
+            </div>
+
+            <!-- Summary sidebar -->
+            <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 h-fit sticky top-24">
+                <h2 class="text-white font-bold text-lg mb-4">Booking Summary</h2>
+                <div class="space-y-2 text-sm text-gray-400 mb-4">
+                    <div class="flex justify-between"><span>Showtime</span><span class="text-white">{{ selected_showtime }}</span></div>
+                    <div class="flex justify-between"><span>Seats</span><span class="text-white" id="seat-count">0 selected</span></div>
+                    <div class="flex justify-between"><span>Price / seat</span><span class="text-white">Rs. {{ movie.ticket_price }}</span></div>
+                </div>
+                <div class="border-t border-gray-800 pt-4 mb-6">
+                    <div class="flex justify-between text-white font-bold text-lg">
+                        <span>Total</span>
+                        <span id="total-price">Rs. 0</span>
+                    </div>
+                </div>
+                <button type="submit" form="booking-form" id="confirm-btn" disabled
+                        class="w-full bg-red-600 hover:bg-red-500 disabled:bg-gray-700 disabled:cursor-not-allowed text-white font-semibold rounded-lg px-4 py-2.5 transition cursor-pointer">
+                    Confirm Booking
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
