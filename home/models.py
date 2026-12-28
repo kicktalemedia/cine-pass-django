@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
+import datetime
 
 class Movie(models.Model):
     RATING_CHOICES = [
@@ -22,26 +23,11 @@ class Movie(models.Model):
     is_showing_today = models.BooleanField(default=True)
     slug = models.SlugField(unique=True, max_length=200)
     ticket_price = models.DecimalField(max_digits=6, decimal_places=2, default=250.00)
+    showing_start = models.DateField(default=datetime.date.today)
+    showing_end = models.DateField(default=datetime.date.today)
 
     def __str__(self):
         return self.title
-
-# class Booking(models.Model):
-#     user = models.ForeignKey(User, on_delete=models.CASCADE)
-#     movie = models.ForeignKey(Movie, on_delete=models.CASCADE)
-#     showtime = models.CharField(max_length=20)
-#     seat_number = models.CharField(max_length=5)   # e.g. "B4"
-#     booked_at = models.DateTimeField(auto_now_add=True)
-
-#     class Meta:
-#         unique_together = ('movie', 'showtime', 'seat_number')   # prevents double-booking the same seat
-
-#     def __str__(self):
-#         return f"{self.user.username} - {self.movie.title} - {self.seat_number}"
-
-# models.py
-from django.db import models
-from django.contrib.auth.models import User
 
 class Booking(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -53,3 +39,15 @@ class Booking(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.movie.title} ({self.seat_number})"
+
+
+
+class CarouselBanner(models.Model):
+    title = models.CharField(max_length=200)
+    subtitle = models.CharField(max_length=200, blank=True)
+    image = models.ImageField(upload_to='carousel/')
+    showing_start = models.DateField(default=datetime.date.today)
+    showing_end = models.DateField(default=datetime.date.today)
+
+    def __str__(self):
+        return self.title    

@@ -3,8 +3,9 @@ from .models import Movie, Booking
 
 @admin.register(Movie)
 class MovieAdmin(admin.ModelAdmin):
-    list_display = ('title', 'rating', 'ticket_price', 'is_showing_today')
+    list_display = ('title', 'rating', 'ticket_price', 'is_showing_today', 'showing_start', 'showing_end')
     prepopulated_fields = {'slug': ('title',)}
+    list_filter = ('showing_start', 'showing_end', 'rating')
 
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
@@ -19,3 +20,11 @@ class BookingAdmin(admin.ModelAdmin):
     
     # Order by newest bookings first
     ordering = ('-booked_at',)
+
+# admin.py
+from .models import Movie, CarouselBanner
+
+@admin.register(CarouselBanner)
+class CarouselBannerAdmin(admin.ModelAdmin):
+    list_display = ('title', 'showing_start', 'showing_end')
+    list_filter = ('showing_start', 'showing_end')    

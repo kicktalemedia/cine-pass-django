@@ -1,17 +1,27 @@
-from django.conf.urls import static
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
+from django.contrib.auth import views as auth_views  # 👈 Import Django's built-in LogoutView
 from django.urls import include, path
-from home import views
-from main import settings
+from home import views 
 
 urlpatterns = [
+   
     path('', views.home, name='home'),
     path('about/', views.about, name='about'),
     path('movies/', views.movies_page, name='movies'),
     path('bookings/', views.bookings, name='bookings'),
     path('login/', views.login_page, name='login'),
     path('signup/', views.signup_page, name='signup'),
-    path('seats/', views.seats, name='signup'),
-    # path('seats/<int:movie_id>/', views.seats_page, name='seats'),
+    
+    # Seat Selection Routes
+    path('seats/', views.seats, name='seats_default'),
     path('seats/<int:movie_id>/', views.seats, name='seats'),
+    
+    # Logout Route (Using built-in auth view)
+    path('logout/', auth_views.LogoutView.as_view(next_page='login'), name='logout'),
 ]
+
+# Static media serving for development
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
