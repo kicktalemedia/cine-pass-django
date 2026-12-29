@@ -51,3 +51,23 @@ class CarouselBanner(models.Model):
 
     def __str__(self):
         return self.title    
+
+class EsewaPaymentOrder(models.Model):
+    STATUS_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('PAID', 'Paid'),
+        ('FAILED', 'Failed'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE)
+    showtime = models.CharField(max_length=20)
+    seat_numbers = models.JSONField()
+    total_price = models.DecimalField(max_digits=8, decimal_places=2)
+    transaction_uuid = models.CharField(max_length=80, unique=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='PENDING')
+    esewa_reference = models.CharField(max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.transaction_uuid} - {self.status}"
