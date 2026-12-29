@@ -22,6 +22,8 @@ from django.conf.urls.static import static
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('home.urls')),
+    # KHALTI PAYMENT DEMO INTEGRATION: sandbox-only routes, separate from ticket bookings.
+    path('payments/khalti-demo/', include('home.khalti_urls')),
 ]
 
 if settings.DEBUG:
