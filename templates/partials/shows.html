@@ -1,6 +1,6 @@
 {% load static %}
 
-<div class="bg-black/40 min-h-screen p-6">
+<div id="shows" class="bg-black/40 min-h-screen p-6 scroll-mt-4">
 
     <div class="flex items-center justify-between mb-6">
         <span class="text-4xl font-bold text-red-600">NOW SHOWING</span>
@@ -8,7 +8,7 @@
         <!-- Dynamic Date Tabs -->
         <div class="flex gap-4">
             {% for tab in date_tabs %}
-                <a href="?date={{ tab.date_str }}" 
+                <a href="?date={{ tab.date_str }}#shows" 
                    class="cursor-pointer text-white px-4 py-2 rounded-lg border-2 text-sm font-semibold transition text-decoration-none 
                           {% if selected_date == tab.date_str %}
                               bg-red-600 border-red-600 shadow-lg
