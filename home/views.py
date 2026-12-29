@@ -612,12 +612,28 @@ def esewa_failure(request):
     from .models import EsewaPaymentOrder, SeatHold
     try:
         payload = _decode_esewa_response(request.GET.get("data", ""))
-        order = EsewaPaymentOrder.objects.filter(transaction_uuid=payload.get("transaction_uuid", "")).first()
-        if order and order.status == "PENDING":
+        if not _verify_esewa_response_signature(payload):
+            messages.error(request, "The eSewa failure response could not be verified.")
+            return redirect("home")
+
+        order = EsewaPaymentOrder.objects.filter(
+            transaction_uuid=payload.get("transaction_uuid", "")
+        ).first()
+        if (
+            order
+            and order.status == "PENDING"
+            and payload.get("product_code") == settings.ESEWA_MERCHANT_CODE
+            and _amount_value(payload.get("total_amount")) == order.total_price.quantize(__import__("decimal").Decimal("0.01"))
+        ):
             order.status = "FAILED"
             order.save(update_fields=["status"])
             SeatHold.objects.filter(order=order).delete()
+        else:
+            messages.error(request, "The eSewa failure response did not match a pending booking.")
+            return redirect("home")
     except Exception:
-        pass
+        messages.error(request, "We could not validate the eSewa payment response.")
+        return redirect("home")
+
     messages.warning(request, "eSewa payment was cancelled or unsuccessful. Your seats are not confirmed.")
     return redirect("home")
