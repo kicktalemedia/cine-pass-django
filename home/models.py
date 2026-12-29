@@ -37,6 +37,14 @@ class Booking(models.Model):
     total_price = models.DecimalField(max_digits=8, decimal_places=2)
     booked_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["movie", "showtime", "seat_number"],
+                name="unique_confirmed_movie_showtime_seat",
+            ),
+        ]
+
     def __str__(self):
         return f"{self.user.username} - {self.movie.title} ({self.seat_number})"
 
@@ -57,6 +65,7 @@ class EsewaPaymentOrder(models.Model):
         ('PENDING', 'Pending'),
         ('PAID', 'Paid'),
         ('FAILED', 'Failed'),
+        ('CONFLICT', 'Payment received but seat conflict needs review'),
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -71,3 +80,23 @@ class EsewaPaymentOrder(models.Model):
 
     def __str__(self):
         return f"{self.transaction_uuid} - {self.status}"
+
+
+class SeatHold(models.Model):
+    """Database-enforced temporary seat reservation while an eSewa payment is pending."""
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE)
+    showtime = models.CharField(max_length=20)
+    seat_number = models.CharField(max_length=10)
+    order = models.ForeignKey(EsewaPaymentOrder, on_delete=models.CASCADE, related_name="seat_holds")
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["movie", "showtime", "seat_number"],
+                name="unique_active_seat_hold",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.movie.title} {self.showtime} {self.seat_number}"
