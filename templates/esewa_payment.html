@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Redirecting to eSewa{% endblock %}
+{% block body %}
+<div class="min-h-screen bg-gray-950 text-white flex items-center justify-center px-4">
+  <div class="max-w-lg w-full bg-gray-900 border border-gray-700 rounded-2xl p-8 text-center">
+    <h1 class="text-2xl font-bold text-green-400 mb-3">Continue to eSewa</h1>
+    <p class="text-gray-300 mb-2">Your selected seats are ready for payment.</p>
+    <p class="text-xl font-bold mb-6">Total: Rs. {{ order.total_price }}</p>
+    <form id="esewa-payment-form" action="{{ payment_url }}" method="POST">
+      {% for name, value in payment_fields.items %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <button type="submit" class="bg-green-600 hover:bg-green-500 text-white font-semibold px-6 py-3 rounded-lg">Pay with eSewa</button>
+    </form>
+    <p class="text-gray-500 text-xs mt-4">You will be redirected to eSewa's secure payment page.</p>
+  </div>
+</div>
+<script>
+  window.addEventListener('load', function () {
+    document.getElementById('esewa-payment-form').submit();
+  });
+</script>
+{% endblock %}
