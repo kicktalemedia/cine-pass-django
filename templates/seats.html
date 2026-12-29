@@ -61,14 +61,6 @@
                     {% csrf_token %}
                     <input type="hidden" name="showtime" value="{{ selected_showtime }}">
                     <input type="hidden" name="total_price" id="hidden-total-price" value="0">
-                    <div class="mb-5">
-                        <label for="payment-method" class="block text-sm font-medium text-gray-300 mb-2">Payment method</label>
-                        <select id="payment-method" name="payment_method" class="w-full rounded-lg border border-gray-700 bg-gray-800 text-white px-3 py-2">
-                            <option value="khalti">Khalti (Sandbox)</option>
-                            <option value="esewa">eSewa (Sandbox - currently unavailable)</option>
-                        </select>
-                    </div>
-
                     <!-- Seat Grid -->
                     <div class="space-y-3 mb-8">
                         {% for row in seat_grid %}
