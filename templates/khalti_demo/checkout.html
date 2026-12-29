@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-xl mx-auto px-6 py-12">
+  <h1 class="text-2xl font-bold mb-3">Khalti Sandbox Payment Demo</h1>
+  <p class="mb-4">Test payment only: fixed amount NPR 10.00 through Khalti sandbox.</p>
+  <p class="mb-6 text-sm">This demo does not create a movie ticket booking.</p>
+  <form method="post" action="{% url 'khalti_demo_checkout' %}">
+    {% csrf_token %}
+    <button type="submit" class="px-5 py-3 rounded bg-purple-700 text-white font-semibold">
+      Pay NPR 10.00 (Sandbox Demo)
+    </button>
+  </form>
+</div>
+{% endblock %}
