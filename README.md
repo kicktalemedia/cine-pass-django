@@ -69,14 +69,21 @@ Before deploying publicly, configure a secure `SECRET_KEY`, set `DEBUG=False`, c
 
 The application includes movie browsing and booking functionality.
 
-## Khalti sandbox payment demo
+## Khalti sandbox booking payments
 
-The repository includes a **Khalti payment demo integration** for sandbox testing only. It uses a fixed NPR 10.00 (1000 paisa) test transaction and verifies the returned payment reference with Khalti's lookup API. It does not create or confirm a movie booking and must not be used as the production booking payment flow.
+CinePass supports Khalti KPG-2 sandbox checkout as an alternative payment method in the seat-booking flow. The server initiates payment, redirects the customer to Khalti, and verifies the returned payment with Khalti's server-side lookup API before confirming seats. Browser callback parameters alone are never treated as proof of payment.
 
-1. Obtain a Khalti sandbox secret key from your Khalti merchant dashboard.
-2. Set it as an environment variable named `KHALTI_SECRET_KEY`. Do not commit the key to GitHub.
-3. Install dependencies with `pip install -r requirements.txt`.
-4. Run the Django server and open `/payments/khalti-demo/`.
-5. Click the sandbox demo payment button and complete the transaction using Khalti's sandbox test credentials.
+1. Register a sandbox merchant at [Khalti Developer Merchant Portal](https://develop-admin.khalti.com/#/join/merchant).
+2. Copy the sandbox `live_secret_key` from the developer merchant dashboard.
+3. Set `KHALTI_SECRET_KEY` in your local environment or Render service environment. Never commit this key.
+4. Keep `KHALTI_BASE_URL=https://dev.khalti.com/api/v2` for sandbox testing.
+5. Run `python manage.py migrate`, start the site, sign in, select a movie and seats, and choose **Khalti (Sandbox)** at checkout.
 
-The demo uses Khalti's sandbox API base URL: `https://dev.khalti.com/api/v2`. For Render, add `KHALTI_SECRET_KEY` under the service's Environment settings. This demo integration is separate from seat booking and requires further work before it can be used for real bookings or production payments.
+Published sandbox test-wallet credentials:
+- Khalti ID: `9800000000` to `9800000005`
+- MPIN: `1111`
+- OTP: `987654`
+
+Khalti requires the amount in paisa (NPR × 100) and a minimum payment of NPR 10. Only a server-side lookup result with status `Completed` and the exact expected amount confirms the booking. See the [official Khalti Web Checkout guide](https://docs.khalti.com/khalti-epayment/).
+
+For Render, add `KHALTI_SECRET_KEY` and `KHALTI_BASE_URL` under the service Environment settings, then deploy and ensure the build runs `python manage.py migrate`. Sandbox payments do not move real money. Production payments require a separate approved live merchant account and live credentials.
