@@ -1,12 +1,12 @@
 {% load static %}
 
-<div class="bg-black/40 min-h-screen p-6">
+<div class="bg-black/40 min-h-screen px-6 pt-8 pb-6">
 
-    <div id="show-dates" class="flex items-center justify-between mb-6 scroll-mt-24">
+    <div id="show-dates" class="flex items-center justify-between gap-4 mb-8 scroll-mt-24">
         <span class="text-4xl font-bold text-red-600">NOW SHOWING</span>
 
         <!-- Dynamic Date Tabs -->
-        <div class="flex gap-4">
+        <div class="flex flex-wrap items-center gap-4">
             <!-- Date select garda page reload bhaye pani Now Showing ra date choose garne buttons sangai dekhauna #show-dates rakheko. -->
             {% for tab in date_tabs %}
                 <a href="?date={{ tab.date_str }}#show-dates" 
