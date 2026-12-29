@@ -57,11 +57,13 @@
     }
 
     function changeSlide(direction) {
+        if (totalSlides === 0) return;
         let newIndex = (currentSlide + direction + totalSlides) % totalSlides;
         showSlide(newIndex);
     }
 
     function goToSlide(index) {
+        if (totalSlides === 0) return;
         showSlide(index);
     }
 
