@@ -155,3 +155,21 @@ LOGIN_URL = 'login'
 # Sandbox only. Add KHALTI_SECRET_KEY as an environment variable; never commit the key.
 KHALTI_SECRET_KEY = os.environ.get("KHALTI_SECRET_KEY", "")
 KHALTI_BASE_URL = "https://dev.khalti.com/api/v2"
+
+
+# eSewa ePay v2 configuration. Keep the secret key in Render environment variables.
+ESEWA_ENVIRONMENT = os.environ.get("ESEWA_ENVIRONMENT", "sandbox").lower()
+ESEWA_MERCHANT_CODE = os.environ.get("ESEWA_MERCHANT_CODE", "EPAYTEST")
+ESEWA_SECRET_KEY = os.environ.get("ESEWA_SECRET_KEY", "")
+ESEWA_PAYMENT_URL = os.environ.get(
+    "ESEWA_PAYMENT_URL",
+    "https://rc-epay.esewa.com.np/api/epay/main/v2/form"
+    if ESEWA_ENVIRONMENT != "production"
+    else "https://epay.esewa.com.np/api/epay/main/v2/form"
+)
+ESEWA_STATUS_URL = os.environ.get(
+    "ESEWA_STATUS_URL",
+    "https://rc.esewa.com.np/api/epay/transaction/status/"
+    if ESEWA_ENVIRONMENT != "production"
+    else "https://epay.esewa.com.np/api/epay/transaction/status/"
+)
