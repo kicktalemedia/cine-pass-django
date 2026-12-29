@@ -1,4 +1,13 @@
 from django.shortcuts import redirect, render
+
+import base64
+import hashlib
+import hmac
+import json
+from decimal import Decimal
+import requests
+from django.db import transaction
+from django.urls import reverse
 from django.conf import settings
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,7 +15,7 @@ from .models import Movie
 from django.contrib.auth.models import User
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from .models import Movie, Booking
+from .models import Movie, Booking, EsewaPaymentOrder
 from django.contrib import messages
 from django.contrib.auth import authenticate, login,logout
 from django.contrib.auth.decorators import login_required
@@ -298,41 +307,149 @@ def get_seat_info(row_label):
         return 250, 'Premium'
     return 350, 'VIP'
 
-@login_required
+
+def _esewa_signature(message):
+    import base64
+    import hashlib
+    import hmac
+    secret = getattr(settings, "ESEWA_SECRET_KEY", "")
+    if not secret:
+        raise ValueError("eSewa secret key is not configured.")
+    digest = hmac.new(secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).digest()
+    return base64.b64encode(digest).decode("utf-8")
+
+
+def _amount_value(value):
+    from decimal import Decimal, InvalidOperation
+    try:
+        return Decimal(str(value).replace(",", "")).quantize(Decimal("0.01"))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+
+
+def _decode_esewa_response(encoded_data):
+    import base64
+    import json
+    raw = str(encoded_data or "").replace(" ", "+")
+    raw += "=" * (-len(raw) % 4)
+    decoded = base64.b64decode(raw).decode("utf-8")
+    payload = json.loads(decoded)
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid eSewa response.")
+    return payload
+
+
+def _verify_esewa_response_signature(payload):
+    import hmac
+    signed_names = payload.get("signed_field_names", "")
+    required = {"status", "total_amount", "transaction_uuid", "product_code"}
+    names = [name.strip() for name in signed_names.split(",") if name.strip()]
+    if not required.issubset(set(names)) or not payload.get("signature"):
+        return False
+    message = ",".join(f"{name}={payload.get(name, '')}" for name in names)
+    expected = _esewa_signature(message)
+    return hmac.compare_digest(expected, str(payload["signature"]))
+
+
+@login_required(login_url='login')
 def seats(request, movie_id):
+    from decimal import Decimal
+    import uuid
+    from .models import EsewaPaymentOrder
+
     movie = get_object_or_404(Movie, id=movie_id)
-    
     showtimes = [t for t in [movie.showtime_1, movie.showtime_2, movie.showtime_3] if t]
     selected_showtime = request.GET.get('showtime', showtimes[0] if showtimes else '')
 
-    # POST: Save selected seats with row-based tier prices
     if request.method == 'POST':
-        selected_seats = request.POST.getlist('seats')  # e.g. ['A1', 'E8']
-        showtime = request.POST.get('showtime')
+        selected_seats = list(dict.fromkeys(request.POST.getlist('seats')))
+        showtime = request.POST.get('showtime', '')
 
-        for seat_id in selected_seats:
-            row_letter = seat_id[0]
-            price, _ = get_seat_info(row_letter)
+        if not selected_seats:
+            messages.error(request, "Please select at least one seat.")
+            return redirect('seats', movie_id=movie.id)
+        if showtime not in showtimes:
+            messages.error(request, "Please select a valid showtime.")
+            return redirect('seats', movie_id=movie.id)
 
-            Booking.objects.create(
-                user=request.user,
-                movie=movie,
-                showtime=showtime,
-                seat_number=seat_id,
-                total_price=price
-            )
-        return redirect('home')
+        valid_seats = {f"{row}{number}" for row in "ABCDE" for number in range(1, 9)}
+        if any(seat not in valid_seats for seat in selected_seats):
+            messages.error(request, "Invalid seat selection.")
+            return redirect('seats', movie_id=movie.id)
 
-    # GET: Fetch booked seats for this showtime
-    booked_seats = set(
-        Booking.objects.filter(movie=movie, showtime=selected_showtime)
-        .values_list('seat_number', flat=True)
+        active_since = timezone.now() - timedelta(minutes=15)
+        already_booked = set(Booking.objects.filter(
+            movie=movie, showtime=showtime, seat_number__in=selected_seats
+        ).values_list('seat_number', flat=True))
+        active_orders = EsewaPaymentOrder.objects.filter(
+            movie=movie, showtime=showtime, status='PENDING', created_at__gte=active_since
+        )
+        held_seats = set()
+        for order in active_orders:
+            held_seats.update(order.seat_numbers or [])
+
+        unavailable = already_booked | held_seats
+        if unavailable.intersection(selected_seats):
+            messages.error(request, "One or more selected seats are no longer available. Please choose again.")
+            return redirect('seats', movie_id=movie.id)
+
+        total = sum((Decimal(str(get_seat_info(seat[0])[0])) for seat in selected_seats), Decimal("0.00"))
+        order = EsewaPaymentOrder.objects.create(
+            user=request.user,
+            movie=movie,
+            showtime=showtime,
+            seat_numbers=selected_seats,
+            total_price=total,
+            transaction_uuid=f"CP-{uuid.uuid4().hex}",
+        )
+
+        if not getattr(settings, "ESEWA_SECRET_KEY", "") or not getattr(settings, "ESEWA_MERCHANT_CODE", ""):
+            order.status = 'FAILED'
+            order.save(update_fields=['status'])
+            messages.error(request, "eSewa is not configured. Please contact the site administrator.")
+            return redirect('seats', movie_id=movie.id)
+
+        payment_url = getattr(settings, "ESEWA_PAYMENT_URL", "")
+        if not payment_url:
+            order.status = 'FAILED'
+            order.save(update_fields=['status'])
+            messages.error(request, "eSewa payment URL is not configured.")
+            return redirect('seats', movie_id=movie.id)
+
+        total_text = format(total, ".2f")
+        payment_fields = {
+            "amount": total_text,
+            "tax_amount": "0",
+            "product_service_charge": "0",
+            "product_delivery_charge": "0",
+            "total_amount": total_text,
+            "transaction_uuid": order.transaction_uuid,
+            "product_code": settings.ESEWA_MERCHANT_CODE,
+            "success_url": request.build_absolute_uri(reverse("esewa_success")),
+            "failure_url": request.build_absolute_uri(reverse("esewa_failure")),
+            "signed_field_names": "total_amount,transaction_uuid,product_code",
+        }
+        payment_fields["signature"] = _esewa_signature(
+            f"total_amount={total_text},transaction_uuid={order.transaction_uuid},product_code={settings.ESEWA_MERCHANT_CODE}"
+        )
+        return render(request, "esewa_payment.html", {
+            "order": order,
+            "payment_url": payment_url,
+            "payment_fields": payment_fields,
+        })
+
+    active_since = timezone.now() - timedelta(minutes=15)
+    booked_seats = set(Booking.objects.filter(
+        movie=movie, showtime=selected_showtime
+    ).values_list('seat_number', flat=True))
+    active_orders = EsewaPaymentOrder.objects.filter(
+        movie=movie, showtime=selected_showtime, status='PENDING', created_at__gte=active_since
     )
+    for order in active_orders:
+        booked_seats.update(order.seat_numbers or [])
 
-    # Generate grid layout with tier pricing attached
     rows = ['A', 'B', 'C', 'D', 'E']
     seat_grid = []
-    
     for row in rows:
         price, category = get_seat_info(row)
         row_seats = []
@@ -346,11 +463,91 @@ def seats(request, movie_id):
             })
         seat_grid.append({'row': row, 'seats': row_seats})
 
-    context = {
+    return render(request, 'seats.html', {
         'movie': movie,
         'showtimes': showtimes,
         'selected_showtime': selected_showtime,
         'seat_grid': seat_grid,
-    }
-    return render(request, 'seats.html', context)
+    })
 
+
+def esewa_success(request):
+    import requests
+    from django.db import transaction
+    from django.urls import reverse
+    from .models import EsewaPaymentOrder
+
+    try:
+        payload = _decode_esewa_response(request.GET.get("data", ""))
+        if not _verify_esewa_response_signature(payload):
+            messages.error(request, "eSewa response signature could not be verified.")
+            return redirect("home")
+
+        order = get_object_or_404(EsewaPaymentOrder, transaction_uuid=payload.get("transaction_uuid", ""))
+        if payload.get("product_code") != settings.ESEWA_MERCHANT_CODE:
+            messages.error(request, "Payment merchant details did not match.")
+            return redirect("home")
+        if _amount_value(payload.get("total_amount")) != order.total_price.quantize(__import__("decimal").Decimal("0.01")):
+            messages.error(request, "Payment amount did not match this booking.")
+            return redirect("home")
+        if payload.get("status") != "COMPLETE":
+            messages.warning(request, "eSewa has not marked this payment as complete.")
+            return redirect("bookings")
+
+        status_url = getattr(settings, "ESEWA_STATUS_URL", "")
+        if not status_url:
+            messages.error(request, "eSewa status verification URL is not configured.")
+            return redirect("home")
+        status_response = requests.get(status_url, params={
+            "product_code": settings.ESEWA_MERCHANT_CODE,
+            "total_amount": format(order.total_price, ".2f"),
+            "transaction_uuid": order.transaction_uuid,
+        }, timeout=20)
+        status_response.raise_for_status()
+        verification = status_response.json()
+        if verification.get("status") != "COMPLETE":
+            messages.error(request, "eSewa could not confirm this payment. Your booking is not confirmed.")
+            return redirect("home")
+        if verification.get("transaction_uuid") != order.transaction_uuid:
+            messages.error(request, "eSewa transaction ID did not match.")
+            return redirect("home")
+        if verification.get("product_code") != settings.ESEWA_MERCHANT_CODE:
+            messages.error(request, "eSewa merchant code did not match.")
+            return redirect("home")
+        if _amount_value(verification.get("total_amount")) != order.total_price.quantize(__import__("decimal").Decimal("0.01")):
+            messages.error(request, "Verified payment amount did not match.")
+            return redirect("home")
+
+        with transaction.atomic():
+            order = EsewaPaymentOrder.objects.select_for_update().get(pk=order.pk)
+            if order.status != "PAID":
+                for seat_id in order.seat_numbers:
+                    Booking.objects.create(
+                        user=order.user,
+                        movie=order.movie,
+                        showtime=order.showtime,
+                        seat_number=seat_id,
+                        total_price=get_seat_info(seat_id[0])[0],
+                    )
+                order.status = "PAID"
+                order.esewa_reference = str(verification.get("ref_id") or payload.get("transaction_code") or "")
+                order.save(update_fields=["status", "esewa_reference"])
+        messages.success(request, "eSewa payment successful. Your movie seats are confirmed.")
+        return redirect("bookings")
+    except Exception:
+        messages.error(request, "We could not verify the eSewa payment. Your booking has not been confirmed.")
+        return redirect("home")
+
+
+def esewa_failure(request):
+    from .models import EsewaPaymentOrder
+    try:
+        payload = _decode_esewa_response(request.GET.get("data", ""))
+        order = EsewaPaymentOrder.objects.filter(transaction_uuid=payload.get("transaction_uuid", "")).first()
+        if order and order.status != "PAID":
+            order.status = "FAILED"
+            order.save(update_fields=["status"])
+    except Exception:
+        pass
+    messages.warning(request, "eSewa payment was cancelled or unsuccessful. Your seats are not confirmed.")
+    return redirect("home")
