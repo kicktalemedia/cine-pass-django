@@ -38,19 +38,27 @@ def home(request):
         showing_end__gte=selected_date
     )
     
-    carousel_banners = list(CarouselBanner.objects.filter(
+    # Use database banners only when their image files are actually present.
+    # Render may have database rows left over from a local development setup
+    # whose uploaded media files were never deployed.
+    database_banners = list(CarouselBanner.objects.filter(
         showing_start__lte=selected_date,
         showing_end__gte=selected_date
     ))
 
-    # Render's database may not contain the local banner records. If there
-    # are no active records, use any saved banner records; if the database
-    # is empty, fall back to the image files bundled in media/carousel.
-    if not carousel_banners:
-        carousel_banners = list(CarouselBanner.objects.all())
+    if not database_banners:
+        database_banners = list(CarouselBanner.objects.all())
 
+    media_root = Path(settings.MEDIA_ROOT)
+    carousel_banners = [
+        banner for banner in database_banners
+        if banner.image and (media_root / banner.image.name).is_file()
+    ]
+
+    # If database image paths are broken or there are no banner rows,
+    # display the actual image files bundled in the GitHub repository.
     if not carousel_banners:
-        carousel_dir = Path(settings.MEDIA_ROOT) / "carousel"
+        carousel_dir = media_root / "carousel"
         supported_images = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
         carousel_banners = [
             SimpleNamespace(
