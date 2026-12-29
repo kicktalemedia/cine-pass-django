@@ -49,4 +49,16 @@ Before deploying publicly, configure a secure `SECRET_KEY`, set `DEBUG=False`, c
 
 ## Notes
 
-The application currently includes movie browsing and booking functionality. Payment gateway integration is not included in this repository yet.
+The application includes movie browsing and booking functionality.
+
+## Khalti sandbox payment demo
+
+The repository includes a **Khalti payment demo integration** for sandbox testing only. It uses a fixed NPR 10.00 (1000 paisa) test transaction and verifies the returned payment reference with Khalti's lookup API. It does not create or confirm a movie booking and must not be used as the production booking payment flow.
+
+1. Obtain a Khalti sandbox secret key from your Khalti merchant dashboard.
+2. Set it as an environment variable named `KHALTI_SECRET_KEY`. Do not commit the key to GitHub.
+3. Install dependencies with `pip install -r requirements.txt`.
+4. Run the Django server and open `/payments/khalti-demo/`.
+5. Click the sandbox demo payment button and complete the transaction using Khalti's sandbox test credentials.
+
+The demo uses Khalti's sandbox API base URL: `https://dev.khalti.com/api/v2`. For Render, add `KHALTI_SECRET_KEY` under the service's Environment settings. This demo integration is separate from seat booking and requires further work before it can be used for real bookings or production payments.
