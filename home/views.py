@@ -438,6 +438,7 @@ def seats(request, movie_id):
         if not getattr(settings, "ESEWA_SECRET_KEY", "") or not getattr(settings, "ESEWA_MERCHANT_CODE", ""):
             order.status = 'FAILED'
             order.save(update_fields=['status'])
+            SeatHold.objects.filter(order=order).delete()
             messages.error(request, "eSewa is not configured. Please contact the site administrator.")
             return redirect('seats', movie_id=movie.id)
 
@@ -445,6 +446,7 @@ def seats(request, movie_id):
         if not payment_url:
             order.status = 'FAILED'
             order.save(update_fields=['status'])
+            SeatHold.objects.filter(order=order).delete()
             messages.error(request, "eSewa payment URL is not configured.")
             return redirect('seats', movie_id=movie.id)
 
