@@ -130,7 +130,7 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
 
-# KHALTI PAYMENT DEMO INTEGRATION - required deployment static-file collection path.
+# Static files collected for deployment.
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Compressed, cache-friendly static asset storage for production.
@@ -163,12 +163,6 @@ MEDIA_URL = '/static/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 LOGIN_URL = 'login'
-
-# Khalti KPG-2 checkout settings. Use the sandbox URL and sandbox secret key for testing.
-# Never commit merchant keys to source control.
-KHALTI_SECRET_KEY = os.environ.get("KHALTI_SECRET_KEY", "")
-KHALTI_BASE_URL = os.environ.get("KHALTI_BASE_URL", "https://dev.khalti.com/api/v2").rstrip("/")
-
 
 # eSewa ePay v2 configuration. Keep the secret key in Render environment variables.
 ESEWA_ENVIRONMENT = os.environ.get("ESEWA_ENVIRONMENT", "sandbox").lower()
