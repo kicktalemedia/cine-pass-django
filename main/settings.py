@@ -51,6 +51,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Serve collected CSS, JavaScript, and image assets in production on Render.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -117,6 +119,16 @@ STATIC_URL = 'static/'
 
 # KHALTI PAYMENT DEMO INTEGRATION - required deployment static-file collection path.
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Compressed, cache-friendly static asset storage for production.
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 # Source static files used during development.
 STATICFILES_DIRS = [
