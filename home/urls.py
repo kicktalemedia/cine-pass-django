@@ -21,6 +21,8 @@ urlpatterns = [
     # eSewa ePay v2 payment callbacks
     path('payments/esewa/success/', views.esewa_success, name='esewa_success'),
     path('payments/esewa/failure/', views.esewa_failure, name='esewa_failure'),
+    # Khalti KPG-2 sandbox return and server-side verification
+    path('payments/khalti/return/', views.khalti_return, name='khalti_return'),
     
     # Logout Route (Using built-in auth view)
     path('logout/', auth_views.LogoutView.as_view(next_page='login'), name='logout'),
