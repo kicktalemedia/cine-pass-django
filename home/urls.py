@@ -17,6 +17,10 @@ urlpatterns = [
     # Seat Selection Routes
     path('seats/', views.seats, name='seats_default'),
     path('seats/<int:movie_id>/', views.seats, name='seats'),
+
+    # eSewa ePay v2 payment callbacks
+    path('payments/esewa/success/', views.esewa_success, name='esewa_success'),
+    path('payments/esewa/failure/', views.esewa_failure, name='esewa_failure'),
     
     # Logout Route (Using built-in auth view)
     path('logout/', auth_views.LogoutView.as_view(next_page='login'), name='logout'),
