@@ -171,6 +171,6 @@ ESEWA_PAYMENT_URL = os.environ.get(
 ESEWA_STATUS_URL = os.environ.get(
     "ESEWA_STATUS_URL",
     "https://rc.esewa.com.np/api/epay/transaction/status/"
-    if ESEWA_ENVIRONMENT != "production"
-    else "https://epay.esewa.com.np/api/epay/transaction/status/"
+    if not ESEWA_IS_PRODUCTION
+    else "https://esewa.com.np/api/epay/transaction/status/"
 )
