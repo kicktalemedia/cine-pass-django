@@ -133,6 +133,9 @@ STORAGES = {
 # Source static files used during development.
 STATICFILES_DIRS = [
     BASE_DIR / "static",
+    # Collect the movie posters and carousel banners into WhiteNoise's
+    # static output so they are available on Render after collectstatic.
+    ("media", BASE_DIR / "media"),
 ]
 
 
@@ -142,7 +145,8 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
-MEDIA_URL = '/media/'
+# Existing repository media is collected and served by WhiteNoise in production.
+MEDIA_URL = '/static/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 LOGIN_URL = 'login'
