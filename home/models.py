@@ -76,6 +76,8 @@ class EsewaPaymentOrder(models.Model):
     transaction_uuid = models.CharField(max_length=80, unique=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='PENDING')
     esewa_reference = models.CharField(max_length=100, blank=True)
+    payment_provider = models.CharField(max_length=10, default="ESEWA")
+    khalti_pidx = models.CharField(max_length=100, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
