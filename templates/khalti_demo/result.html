@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-xl mx-auto px-6 py-12">
+  <h1 class="text-2xl font-bold mb-4">Khalti Sandbox Demo Result</h1>
+  <p class="mb-4">{{ message }}</p>
+  {% if order_id %}<p>Demo order: {{ order_id }}</p>{% endif %}
+  {% if amount_rupees %}<p>Amount: NPR {{ amount_rupees }}</p>{% endif %}
+  {% if transaction_status %}<p>Khalti status: {{ transaction_status }}</p>{% endif %}
+  {% if pidx %}<p class="break-all">Payment reference: {{ pidx }}</p>{% endif %}
+  <a class="inline-block mt-6 underline" href="{% url 'khalti_demo_checkout_page' %}">Back to demo checkout</a>
+</div>
+{% endblock %}
