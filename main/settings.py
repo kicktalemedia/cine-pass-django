@@ -115,7 +115,7 @@ USE_TZ = True
 
 
 # Static files (CSS, JavaScript, Images)
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 
 # KHALTI PAYMENT DEMO INTEGRATION - required deployment static-file collection path.
 STATIC_ROOT = BASE_DIR / "staticfiles"
