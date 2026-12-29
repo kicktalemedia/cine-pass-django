@@ -1,4 +1,7 @@
 from django.shortcuts import redirect, render
+from django.conf import settings
+from pathlib import Path
+from types import SimpleNamespace
 from .models import Movie
 from django.contrib.auth.models import User
 from django.shortcuts import render, get_object_or_404, redirect
@@ -35,10 +38,29 @@ def home(request):
         showing_end__gte=selected_date
     )
     
-    carousel_banners = CarouselBanner.objects.filter(
+    carousel_banners = list(CarouselBanner.objects.filter(
         showing_start__lte=selected_date,
         showing_end__gte=selected_date
-    )
+    ))
+
+    # Render's database may not contain the local banner records. If there
+    # are no active records, use any saved banner records; if the database
+    # is empty, fall back to the image files bundled in media/carousel.
+    if not carousel_banners:
+        carousel_banners = list(CarouselBanner.objects.all())
+
+    if not carousel_banners:
+        carousel_dir = Path(settings.MEDIA_ROOT) / "carousel"
+        supported_images = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+        carousel_banners = [
+            SimpleNamespace(
+                title="Now Showing",
+                subtitle="Discover movies at CinePass",
+                image=SimpleNamespace(url=f"{settings.MEDIA_URL}carousel/{image.name}"),
+            )
+            for image in sorted(carousel_dir.iterdir(), key=lambda item: item.name.lower())
+            if image.is_file() and image.suffix.lower() in supported_images
+        ] if carousel_dir.exists() else []
 
     return render(request, 'index.html', {
         'movies': movies,
