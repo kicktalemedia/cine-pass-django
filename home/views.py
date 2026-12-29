@@ -15,7 +15,7 @@ from .models import Movie
 from django.contrib.auth.models import User
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from .models import Movie, Booking, EsewaPaymentOrder
+from .models import Movie, Booking, EsewaPaymentOrder, SeatHold
 from django.contrib import messages
 from django.contrib.auth import authenticate, login,logout
 from django.contrib.auth.decorators import login_required
@@ -378,30 +378,62 @@ def seats(request, movie_id):
             return redirect('seats', movie_id=movie.id)
 
         active_since = timezone.now() - timedelta(minutes=15)
-        already_booked = set(Booking.objects.filter(
-            movie=movie, showtime=showtime, seat_number__in=selected_seats
-        ).values_list('seat_number', flat=True))
-        active_orders = EsewaPaymentOrder.objects.filter(
-            movie=movie, showtime=showtime, status='PENDING', created_at__gte=active_since
-        )
-        held_seats = set()
-        for order in active_orders:
-            held_seats.update(order.seat_numbers or [])
+        total = sum((Decimal(str(get_seat_info(seat[0])[0])) for seat in selected_seats), Decimal("0.00"))
 
-        unavailable = already_booked | held_seats
-        if unavailable.intersection(selected_seats):
-            messages.error(request, "One or more selected seats are no longer available. Please choose again.")
+        # A unique database constraint on SeatHold is the final protection against
+        # two users reserving the same seat at nearly the same time (SQLite or PostgreSQL).
+        try:
+            with transaction.atomic():
+                Movie.objects.select_for_update().get(pk=movie.pk)
+                SeatHold.objects.filter(
+                    movie=movie, showtime=showtime, expires_at__lte=timezone.now()
+                ).delete()
+
+                already_booked = set(Booking.objects.filter(
+                    movie=movie, showtime=showtime, seat_number__in=selected_seats
+                ).values_list('seat_number', flat=True))
+                held_seats = set(SeatHold.objects.filter(
+                    movie=movie, showtime=showtime,
+                    seat_number__in=selected_seats,
+                    expires_at__gt=timezone.now(),
+                ).values_list('seat_number', flat=True))
+                # Keep pending orders created before this seat-hold model was deployed
+                # unavailable for their original 15-minute hold window.
+                legacy_orders = EsewaPaymentOrder.objects.filter(
+                    movie=movie, showtime=showtime, status='PENDING',
+                    created_at__gte=active_since,
+                )
+                for legacy_order in legacy_orders:
+                    held_seats.update(legacy_order.seat_numbers or [])
+
+                if already_booked.intersection(selected_seats) or held_seats.intersection(selected_seats):
+                    raise ValueError("One or more selected seats are no longer available. Please choose again.")
+
+                order = EsewaPaymentOrder.objects.create(
+                    user=request.user,
+                    movie=movie,
+                    showtime=showtime,
+                    seat_numbers=selected_seats,
+                    total_price=total,
+                    transaction_uuid=f"CP-{uuid.uuid4().hex}",
+                )
+                SeatHold.objects.bulk_create([
+                    SeatHold(
+                        movie=movie,
+                        showtime=showtime,
+                        seat_number=seat_id,
+                        order=order,
+                        expires_at=timezone.now() + timedelta(minutes=30),
+                    )
+                    for seat_id in selected_seats
+                ])
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return redirect('seats', movie_id=movie.id)
+        except Exception:
+            messages.error(request, "Those seats could not be reserved. Please refresh and try again.")
             return redirect('seats', movie_id=movie.id)
 
-        total = sum((Decimal(str(get_seat_info(seat[0])[0])) for seat in selected_seats), Decimal("0.00"))
-        order = EsewaPaymentOrder.objects.create(
-            user=request.user,
-            movie=movie,
-            showtime=showtime,
-            seat_numbers=selected_seats,
-            total_price=total,
-            transaction_uuid=f"CP-{uuid.uuid4().hex}",
-        )
 
         if not getattr(settings, "ESEWA_SECRET_KEY", "") or not getattr(settings, "ESEWA_MERCHANT_CODE", ""):
             order.status = 'FAILED'
@@ -442,6 +474,11 @@ def seats(request, movie_id):
     booked_seats = set(Booking.objects.filter(
         movie=movie, showtime=selected_showtime
     ).values_list('seat_number', flat=True))
+    booked_seats.update(SeatHold.objects.filter(
+        movie=movie, showtime=selected_showtime,
+        expires_at__gt=timezone.now(),
+    ).values_list('seat_number', flat=True))
+    # Legacy pending orders are included during rollout; new orders use SeatHold rows.
     active_orders = EsewaPaymentOrder.objects.filter(
         movie=movie, showtime=selected_showtime, status='PENDING', created_at__gte=active_since
     )
@@ -519,8 +556,37 @@ def esewa_success(request):
             return redirect("home")
 
         with transaction.atomic():
+            # Use the same movie-first lock order as seat selection on PostgreSQL.
+            Movie.objects.select_for_update().get(pk=order.movie_id)
             order = EsewaPaymentOrder.objects.select_for_update().get(pk=order.pk)
+
+            if order.status == "FAILED":
+                messages.error(request, "This payment order was already cancelled. Please contact support if eSewa charged you.")
+                return redirect("bookings")
+            if order.status == "CONFLICT":
+                messages.error(request, "Payment needs administrator review because the seats could not be confirmed.")
+                return redirect("bookings")
             if order.status != "PAID":
+                held_ids = set(SeatHold.objects.filter(
+                    order=order,
+                    expires_at__gt=timezone.now(),
+                ).values_list("seat_number", flat=True))
+                required_ids = set(order.seat_numbers or [])
+                occupied_ids = set(Booking.objects.filter(
+                    movie=order.movie,
+                    showtime=order.showtime,
+                    seat_number__in=required_ids,
+                ).values_list("seat_number", flat=True))
+                if held_ids != required_ids or occupied_ids:
+                    # eSewa has confirmed money, but the reservation is no longer safe.
+                    # Never issue duplicate tickets; flag for manual refund/reconciliation.
+                    order.status = "CONFLICT"
+                    order.esewa_reference = str(verification.get("ref_id") or payload.get("transaction_code") or "")
+                    order.save(update_fields=["status", "esewa_reference"])
+                    SeatHold.objects.filter(order=order).delete()
+                    messages.error(request, "eSewa received your payment, but the seats need support review. Please contact the cinema for a refund or resolution.")
+                    return redirect("bookings")
+
                 for seat_id in order.seat_numbers:
                     Booking.objects.create(
                         user=order.user,
@@ -532,6 +598,7 @@ def esewa_success(request):
                 order.status = "PAID"
                 order.esewa_reference = str(verification.get("ref_id") or payload.get("transaction_code") or "")
                 order.save(update_fields=["status", "esewa_reference"])
+                SeatHold.objects.filter(order=order).delete()
         messages.success(request, "eSewa payment successful. Your movie seats are confirmed.")
         return redirect("bookings")
     except Exception:
@@ -540,13 +607,14 @@ def esewa_success(request):
 
 
 def esewa_failure(request):
-    from .models import EsewaPaymentOrder
+    from .models import EsewaPaymentOrder, SeatHold
     try:
         payload = _decode_esewa_response(request.GET.get("data", ""))
         order = EsewaPaymentOrder.objects.filter(transaction_uuid=payload.get("transaction_uuid", "")).first()
-        if order and order.status != "PAID":
+        if order and order.status == "PENDING":
             order.status = "FAILED"
             order.save(update_fields=["status"])
+            SeatHold.objects.filter(order=order).delete()
     except Exception:
         pass
     messages.warning(request, "eSewa payment was cancelled or unsuccessful. Your seats are not confirmed.")
