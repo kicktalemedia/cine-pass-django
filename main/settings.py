@@ -141,3 +141,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 # settings.py
 LOGIN_URL = 'login'
+# KHALTI PAYMENT DEMO INTEGRATION SETTINGS
+# Sandbox only. Add KHALTI_SECRET_KEY as an environment variable; never commit the key.
+KHALTI_SECRET_KEY = os.environ.get("KHALTI_SECRET_KEY", "")
+KHALTI_BASE_URL = "https://dev.khalti.com/api/v2"
