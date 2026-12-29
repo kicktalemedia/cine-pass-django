@@ -3,3 +3,4 @@ django-tailwind-cli
 Pillow
 gunicorn
 requests
+whitenoise>=6.9,<7
