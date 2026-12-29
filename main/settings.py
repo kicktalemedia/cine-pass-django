@@ -19,12 +19,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Quick-start development settings - see Django deployment checklist.
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-81cz0j3-3((nyo^1)bhg$b&%1xj_z$5u@w_3%g5h#-b*4@l%vc'
+SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-local-development-only-change-me")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
-ALLOWED_HOSTS = []
+# Render provides RENDER_EXTERNAL_HOSTNAME automatically; keep the public app host allowed.
+ALLOWED_HOSTS = [
+    "cine-pass-django.onrender.com",
+    ".onrender.com",
+    "localhost",
+    "127.0.0.1",
+]
+RENDER_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+if RENDER_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_HOSTNAME)
 
 
 # Application definition
