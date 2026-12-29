@@ -409,11 +409,7 @@ def seats(request, movie_id):
                 if already_booked.intersection(selected_seats) or held_seats.intersection(selected_seats):
                     raise ValueError("One or more selected seats are no longer available. Please choose again.")
 
-                payment_method = request.POST.get("payment_method", "khalti").strip().lower()
-                if payment_method not in {"esewa", "khalti"}:
-                    raise ValueError("Please choose a valid payment method.")
                 order = EsewaPaymentOrder.objects.create(
-                    payment_provider=payment_method.upper(),
                     user=request.user,
                     movie=movie,
                     showtime=showtime,
@@ -438,49 +434,6 @@ def seats(request, movie_id):
             messages.error(request, "Those seats could not be reserved. Please refresh and try again.")
             return redirect('seats', movie_id=movie.id)
 
-
-        if payment_method == "khalti":
-            secret_key = getattr(settings, "KHALTI_SECRET_KEY", "")
-            base_url = getattr(settings, "KHALTI_BASE_URL", "https://dev.khalti.com/api/v2").rstrip("/")
-            if not secret_key:
-                order.status = "FAILED"
-                order.save(update_fields=["status"])
-                SeatHold.objects.filter(order=order).delete()
-                messages.error(request, "Khalti sandbox is not configured. Add KHALTI_SECRET_KEY in your environment.")
-                return redirect("seats", movie_id=movie.id)
-            amount_paisa = int((order.total_price * Decimal("100")).quantize(Decimal("1")))
-            try:
-                response = requests.post(
-                    f"{base_url}/epayment/initiate/",
-                    headers={"Authorization": f"Key {secret_key}", "Content-Type": "application/json"},
-                    json={
-                        "return_url": request.build_absolute_uri(reverse("khalti_return")),
-                        "website_url": request.build_absolute_uri("/"),
-                        "amount": amount_paisa,
-                        "purchase_order_id": order.transaction_uuid,
-                        "purchase_order_name": f"CinePass - {movie.title}",
-                        "customer_info": {
-                            "name": request.user.get_full_name() or request.user.username,
-                            "email": request.user.email or "",
-                        },
-                    },
-                    timeout=20,
-                )
-                response.raise_for_status()
-                khalti_data = response.json()
-                payment_url = khalti_data.get("payment_url")
-                pidx = khalti_data.get("pidx")
-                if not payment_url or not pidx:
-                    raise ValueError("Khalti did not return a payment URL and payment ID.")
-                order.khalti_pidx = pidx
-                order.save(update_fields=["khalti_pidx"])
-                return redirect(payment_url)
-            except Exception:
-                order.status = "FAILED"
-                order.save(update_fields=["status"])
-                SeatHold.objects.filter(order=order).delete()
-                messages.error(request, "Could not start Khalti sandbox payment. Check the merchant key and try again.")
-                return redirect("seats", movie_id=movie.id)
 
         if not getattr(settings, "ESEWA_SECRET_KEY", "") or not getattr(settings, "ESEWA_MERCHANT_CODE", ""):
             order.status = 'FAILED'
@@ -686,84 +639,3 @@ def esewa_failure(request):
     return redirect("home")
 
 
-@login_required(login_url="login")
-def khalti_return(request):
-    """Verify Khalti's browser return with the server-side lookup API before confirming seats."""
-    from decimal import Decimal
-    from django.db import transaction
-    from .models import EsewaPaymentOrder, SeatHold
-
-    pidx = request.GET.get("pidx", "").strip()
-    order = EsewaPaymentOrder.objects.filter(
-        khalti_pidx=pidx, payment_provider="KHALTI", user=request.user
-    ).first()
-    if not order or not pidx:
-        messages.error(request, "Khalti payment reference was not found for your booking.")
-        return redirect("bookings")
-
-    secret_key = getattr(settings, "KHALTI_SECRET_KEY", "")
-    base_url = getattr(settings, "KHALTI_BASE_URL", "https://dev.khalti.com/api/v2").rstrip("/")
-    if not secret_key:
-        messages.error(request, "Khalti verification is not configured.")
-        return redirect("bookings")
-
-    try:
-        response = requests.post(
-            f"{base_url}/epayment/lookup/",
-            headers={"Authorization": f"Key {secret_key}", "Content-Type": "application/json"},
-            json={"pidx": pidx},
-            timeout=20,
-        )
-        response.raise_for_status()
-        verification = response.json()
-        expected_paisa = int((order.total_price * Decimal("100")).quantize(Decimal("1")))
-        if (
-            verification.get("pidx") != pidx
-            or verification.get("status") != "Completed"
-            or int(verification.get("total_amount", -1)) != expected_paisa
-        ):
-            if verification.get("status") in {"User canceled", "Expired", "Refunded", "Partially Refunded"}:
-                order.status = "FAILED"
-                order.save(update_fields=["status"])
-                SeatHold.objects.filter(order=order).delete()
-            messages.error(request, "Khalti has not confirmed this payment. Your seats are not confirmed.")
-            return redirect("bookings")
-
-        with transaction.atomic():
-            Movie.objects.select_for_update().get(pk=order.movie_id)
-            order = EsewaPaymentOrder.objects.select_for_update().get(pk=order.pk)
-            if order.status == "FAILED":
-                messages.error(request, "This payment order was already cancelled.")
-                return redirect("bookings")
-            if order.status == "CONFLICT":
-                messages.error(request, "Payment needs administrator review because the seats could not be confirmed.")
-                return redirect("bookings")
-            if order.status != "PAID":
-                held_ids = set(SeatHold.objects.filter(
-                    order=order, expires_at__gt=timezone.now()
-                ).values_list("seat_number", flat=True))
-                required_ids = set(order.seat_numbers or [])
-                occupied_ids = set(Booking.objects.filter(
-                    movie=order.movie, showtime=order.showtime, seat_number__in=required_ids
-                ).values_list("seat_number", flat=True))
-                if held_ids != required_ids or occupied_ids:
-                    order.status = "CONFLICT"
-                    order.esewa_reference = str(verification.get("transaction_id") or "")
-                    order.save(update_fields=["status", "esewa_reference"])
-                    SeatHold.objects.filter(order=order).delete()
-                    messages.error(request, "Khalti received payment, but the seats need administrator review.")
-                    return redirect("bookings")
-                for seat_id in order.seat_numbers:
-                    Booking.objects.create(
-                        user=order.user, movie=order.movie, showtime=order.showtime,
-                        seat_number=seat_id, total_price=get_seat_info(seat_id[0])[0],
-                    )
-                order.status = "PAID"
-                order.esewa_reference = str(verification.get("transaction_id") or "")
-                order.save(update_fields=["status", "esewa_reference"])
-                SeatHold.objects.filter(order=order).delete()
-        messages.success(request, "Khalti payment successful. Your movie seats are confirmed.")
-        return redirect("bookings")
-    except Exception:
-        messages.error(request, "We could not verify the Khalti payment. Your booking has not been confirmed.")
-        return redirect("bookings")
